@@ -9,6 +9,7 @@ permissions:
 jobs:
   build-and-release:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
 
     steps:
       - name: Checkout repository
@@ -16,24 +17,16 @@ jobs:
         with:
           fetch-depth: 0 # Needed to read existing tags
 
+      - name: Install uv
+        uses: astral-sh/setup-uv@v9
+
       - name: Install ffmpeg
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
 
       - name: Compile C sources and render 2-minute WAVs
-        run: |
-          mkdir -p out
-          shopt -s nullglob
-
-          for file in src/*.c; do
-            name=$(basename "$file" .c)
-            echo "Rendering $name..."
-            cc "$file" -o /dev/shm/bb -lm
-            (env --default-signal=PIPE /dev/shm/bb || [ $? -eq 141 ]) | \
-              ffmpeg -y -f u8 -ar 8000 -ac 1 -i pipe:0 -t 120 "out/${name}.wav"
-            rm -f /dev/shm/bb
-          done
+        run: uvx python ./scripts/workflow.py
 
       - name: Create incremented release
         env:
