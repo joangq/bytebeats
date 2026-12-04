@@ -30,7 +30,8 @@ jobs:
             name=$(basename "$file" .c)
             echo "Rendering $name..."
             cc "$file" -o /dev/shm/bb -lm
-            /dev/shm/bb | ffmpeg -y -f u8 -ar 8000 -ac 1 -i pipe:0 -t 120 "out/${name}.wav"
+            (env --default-signal=PIPE /dev/shm/bb || [ $? -eq 141 ]) | \
+              ffmpeg -y -f u8 -ar 8000 -ac 1 -i pipe:0 -t 120 "out/${name}.wav"
             rm -f /dev/shm/bb
           done
 
