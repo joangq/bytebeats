@@ -1,0 +1,51 @@
+name: Build WAVs and Release
+
+on:
+  workflow_dispatch: # Manual trigger only
+
+permissions:
+  contents: write # Required to create tags and releases
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Needed to read existing tags
+
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Compile C sources and render 2-minute WAVs
+        run: |
+          mkdir -p out
+          shopt -s nullglob
+
+          for file in src/*.c; do
+            name=$(basename "$file" .c)
+            echo "Rendering $name..."
+            cc "$file" -o /dev/shm/bb -lm
+            /dev/shm/bb | ffmpeg -y -f u8 -ar 8000 -ac 1 -i pipe:0 -t 120 "out/${name}.wav"
+            rm -f /dev/shm/bb
+          done
+
+      - name: Create incremented release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          LATEST_TAG=$(git tag --list 'v*' --sort=-v:refname | head -n 1)
+          if [ -z "$LATEST_TAG" ]; then
+            NEXT_NUM=1
+          else
+            NEXT_NUM=$(( ${LATEST_TAG#v} + 1 ))
+          fi
+
+          NEW_TAG="v${NEXT_NUM}"
+          gh release create "$NEW_TAG" out/*.wav \
+            --title "Release $NEW_TAG" \
+            --notes "Generated 2-minute WAV files from \`src/*.c\`."
